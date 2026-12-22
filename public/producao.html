@@ -170,6 +170,8 @@
         .detail-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         .back-to-sales-btn { border: 0; border-radius: 8px; padding: 11px 16px; background: #6c757d; color: #fff; cursor: pointer; font-size: 1rem; }
         .back-to-sales-btn:hover { background: #5a6268; }
+        .print-coupon-btn { border: 0; border-radius: 8px; padding: 11px 16px; background: #17a2b8; color: #fff; cursor: pointer; font-size: 1rem; }
+        .print-coupon-btn:hover { background: #138496; }
 
         #backToMenuButton {
             position: absolute;
@@ -508,6 +510,7 @@
                         </div>
                         <div class="detail-actions">
                             <button type="button" class="back-to-sales-btn">Voltar</button>
+                            <button type="button" class="print-coupon-btn" data-id="${escapeHtml(sale.id)}"><i class="fas fa-print"></i> Cupom</button>
                             <button type="button" class="advance-btn" data-id="${escapeHtml(sale.id)}">${currentStage === 'concluido' ? 'Confirmar retirada' : 'Avançar etapa'}</button>
                         </div>
                     </header>
@@ -664,9 +667,17 @@
             const nextStage = NEXT_STAGE[currentStage];
             if (!nextStage) return;
 
+            const shouldOpenCoupon = currentStage === 'vies' && nextStage === 'concluido';
+            const couponWindow = shouldOpenCoupon
+                ? window.open('about:blank', '_blank')
+                : null;
+
             if (nextStage === 'entregue') {
                 const confirmed = window.confirm('Confirmar que o cliente levou a lona? A venda sai da produção.');
-                if (!confirmed) return;
+                if (!confirmed) {
+                    if (couponWindow) couponWindow.close();
+                    return;
+                }
             }
 
             const button = document.querySelector(`.advance-btn[data-id="${saleId}"]`);
@@ -695,6 +706,14 @@
                     })
                 ]);
                 clearTimeout(updateTimeout);
+                if (shouldOpenCoupon) {
+                    const couponUrl = `cupom-producao.html?saleId=${encodeURIComponent(saleId)}&autoPrint=1`;
+                    if (couponWindow && !couponWindow.closed) {
+                        couponWindow.location.href = couponUrl;
+                    } else {
+                        showToast('O navegador bloqueou a abertura do cupom. Use o botão da etapa concluída para imprimir.', 'error');
+                    }
+                }
                 showToast(nextStage === 'entregue' ? 'Lona retirada. Venda saiu da produção.' : 'Venda avançou de etapa.');
                 await loadSales();
             } catch (error) {
@@ -763,6 +782,15 @@
                 ? `Filial: ${userBranch}`
                 : 'Filial não definida no login';
             loadSales();
+        });
+
+        document.getElementById('production-list').addEventListener('click', (event) => {
+            const printButton = event.target.closest('.print-coupon-btn');
+            if (printButton) {
+                const saleId = printButton.dataset.id;
+                window.open(`cupom-producao.html?saleId=${encodeURIComponent(saleId)}&autoPrint=0`, '_blank');
+                return;
+            }
         });
     </script>
 </body>

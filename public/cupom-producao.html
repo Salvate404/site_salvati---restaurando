@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cupom de Produção</title>
+    <style>
+        :root { --ink: #111; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #eee; color: var(--ink); font-family: "Courier New", monospace; }
+        .screen-actions { display: flex; justify-content: center; gap: 8px; padding: 12px; }
+        .screen-actions button { border: 0; border-radius: 6px; padding: 10px 14px; font-size: 15px; cursor: pointer; }
+        #print-coupon { background: #28a745; color: #fff; }
+        #close-coupon { background: #6c757d; color: #fff; }
+        .coupon { width: 58mm; min-height: 80mm; margin: 0 auto 20px; padding: 4mm 3mm; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+        .coupon h1 { margin: 0 0 2mm; font-size: 16px; text-align: center; }
+        .line { border-top: 1px dashed #111; margin: 2mm 0; }
+        .row { display: flex; justify-content: space-between; gap: 4mm; }
+        .label { font-weight: bold; }
+        .sale-number { font-size: 20px; text-align: center; margin: 2mm 0; }
+        .client { font-size: 14px; font-weight: bold; overflow-wrap: anywhere; }
+        .item { margin: 3mm 0; overflow-wrap: anywhere; }
+        .item-name { font-size: 13px; font-weight: bold; }
+        .item-detail { font-size: 12px; line-height: 1.35; margin-top: 1mm; }
+        .empty { text-align: center; padding: 8mm 2mm; font-size: 12px; }
+        @page { size: 58mm auto; margin: 0; }
+        @media print {
+            body { background: #fff; }
+            .screen-actions { display: none !important; }
+            .coupon { width: 58mm; min-height: 0; margin: 0; padding: 3mm 2mm; box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="screen-actions">
+        <button type="button" id="print-coupon">Imprimir</button>
+        <button type="button" id="close-coupon">Fechar</button>
+    </div>
+    <main class="coupon" id="coupon">
+        <div class="empty">Carregando nota...</div>
+    </main>
+
+    <script src="firebase-config.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
+    <script>
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        const params = new URLSearchParams(window.location.search);
+        const saleId = params.get('saleId') || '';
+        const autoPrint = params.get('autoPrint') === '1';
+
+        function escapeHtml(value) {
+            return String(value || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function normalizeText(value) {
+            return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        }
+
+        function formatNumber(value) {
+            const number = typeof value === 'number' ? value : parseFloat(String(value || '').replace(',', '.'));
+            if (!Number.isFinite(number)) return '';
+            return number.toFixed(2).replace('.', ',');
+        }
+
+        function formatMeasureScopeKey(key) {
+            const normalized = normalizeText(key).replace(/[^a-z0-9]/g, '');
+            if (['largura', 'larg', 'comprimento', 'profundidade', 'caida', 'queda', 'avanco', 'altura', 'bando', 'perna', 'pernas', 'lateral'].some(alias => normalized.includes(alias))) {
+                return true;
+            }
+            return false;
+        }
+
+        function getCustomVariableName(product, key) {
+            const variable = (product?.customVariables || []).find(item => item.value === key);
+            return variable?.name || key;
+        }
+
+        function getSectionLabel(value) {
+            if (!value) return '';
+            if (typeof value === 'string') return value;
+            return value.variantName || value.label || '';
+        }
+
+        function formatTimestamp(value) {
+            if (!value) return '';
+            const date = typeof value.toDate === 'function' ? value.toDate() : new Date(value);
+            if (!Number.isFinite(date.getTime())) return '';
+            return `${date.toLocaleDateString('pt-BR')} ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+        }
+
+        function buildItemDetails(item, product, productMap) {
+            const details = [];
+
+            if (item.scope && typeof item.scope === 'object') {
+                Object.entries(item.scope).forEach(([key, value]) => {
+                    if (key === 'preco_lona') return;
+                    const label = getCustomVariableName(product, key);
+                    const formatted = formatNumber(value);
+                    if (formatted) {
+                        details.push(`${label}: ${formatted}${formatMeasureScopeKey(key) ? ' m' : ''}`);
+                    } else if (value !== undefined && value !== null && String(value).trim()) {
+                        details.push(`${label}: ${String(value).trim()}`);
+                    }
+                });
+            }
+
+            if (item.sections && typeof item.sections === 'object') {
+                const sectionLabels = [];
+                ['marcaLona', 'corLona', 'fundoLona', 'corVies', 'costura', 'observacoes'].forEach(sectionId => {
+                    const value = item.sections[sectionId];
+                    if (!value) return;
+                    const label = Array.isArray(value)
+                        ? value.map(getSectionLabel).filter(Boolean).join(', ')
+                        : getSectionLabel(value);
+                    if (label) {
+                        const names = {
+                            marcaLona: 'Marca da lona', corLona: 'Cor da lona', fundoLona: 'Fundo da lona',
+                            corVies: 'Cor do viés', costura: 'Costura', observacoes: 'Observações'
+                        };
+                        sectionLabels.push(`${names[sectionId]}: ${label}`);
+                    }
+                });
+                if (sectionLabels.length) details.push(...sectionLabels);
+            }
+
+            if (item.lonaId) {
+                const lonaProduct = productMap.get(item.lonaId);
+                if (lonaProduct) details.push(`Lona: ${lonaProduct.nome || lonaProduct.name || 'Lona selecionada'}`);
+            }
+
+            if (item.obs) details.push(`Obs.: ${String(item.obs).trim()}`);
+
+            return details;
+        }
+
+        async function loadCoupon() {
+            const coupon = document.getElementById('coupon');
+            if (!saleId) {
+                coupon.innerHTML = '<div class="empty">Nota não informada.</div>';
+                return;
+            }
+
+            try {
+                const [saleSnap, productsSnap] = await Promise.all([
+                    db.collection('orcamentos').doc(saleId).get(),
+                    db.collection('produtos').get()
+                ]);
+
+                if (!saleSnap.exists) {
+                    coupon.innerHTML = '<div class="empty">Nota não encontrada.</div>'; 
+                    return;
+                }
+
+                const sale = saleSnap.data();
+                const productMap = new Map();
+                productsSnap.forEach(doc => productMap.set(doc.id, doc.data()));
+
+                const items = (sale.items || []).filter(item => item && !item.removed);
+                const itemHtml = items.map(item => {
+                    const product = productMap.get(item.productId);
+                    const productName = product?.nome || product?.name || 'Produto não identificado';
+                    const quantity = formatNumber(item.quantidade);
+                    const details = buildItemDetails(item, product, productMap);
+                    return `
+                        <div class="item">
+                            <div class="item-name">${escapeHtml(productName)}${quantity ? ` — ${escapeHtml(quantity)} un.` : ''}</div>
+                            ${details.length ? `<div class="item-detail">${details.map(detail => escapeHtml(detail)).join('<br>')}</div>` : ''}
+                        </div>
+                    `;
+                }).join('');
+
+                coupon.innerHTML = `
+                    <h1>SALVATI<br>PRODUÇÃO</h1>
+                    <div class="line"></div>
+                    <div class="label">NOTA / VENDA</div>
+                    <div class="sale-number">${escapeHtml(sale.saleNumber || '—')}</div>
+                    <div class="line"></div>
+                    <div class="label">CLIENTE</div>
+                    <div class="client">${escapeHtml(sale.cliente || 'Não informado')}</div>
+                    <div class="line"></div>
+                    ${itemHtml || '<div class="empty">Nenhum produto nesta nota.</div>'}
+                    <div class="line"></div>
+                    <div class="row"><span>Filial:</span><span>${escapeHtml(sale.filial || '')}</span></div>
+                    ${formatTimestamp(sale.closedAt || sale.saveTimestamp) ? `<div class="row"><span>Fechada:</span><span>${escapeHtml(formatTimestamp(sale.closedAt || sale.saveTimestamp))}</span></div>` : ''}
+                `;
+
+                if (autoPrint) {
+                    setTimeout(() => window.print(), 700);
+                }
+            } catch (error) {
+                console.error('Erro ao carregar cupom:', error);
+                coupon.innerHTML = '<div class="empty">Não foi possível carregar a nota.</div>';
+            }
+        }
+
+        document.getElementById('print-coupon').addEventListener('click', () => window.print());
+        document.getElementById('close-coupon').addEventListener('click', () => {
+            if (window.history.length > 1) window.history.back();
+            else window.close();
+        });
+
+        auth.onAuthStateChanged(user => {
+            if (!user) {
+                window.location.href = 'index.html';
+                return;
+            }
+            loadCoupon();
+        });
+    </script>
+</body>
+</html>
