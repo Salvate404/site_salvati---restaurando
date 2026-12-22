@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Produção</title>
+    <link rel="icon" type="image/png" href="IMG/imgfavicon.png">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            color: #333;
+            background-image: url(IMG/imgsalvati.png);
+            background-size: cover;
+            background-position: center center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            overflow: hidden;
+            position: relative;
+            opacity: 0;
+            transform: scale(1.05);
+            animation: fadeZoomIn 1.0s ease-out forwards;
+        }
+
+        @keyframes fadeZoomIn {
+            from { opacity: 0; transform: scale(1.05); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        body.fade-zoom-out {
+            animation: fadeZoomOut 0.5s ease-in forwards;
+        }
+
+        @keyframes fadeZoomOut {
+            from { opacity: 1; transform: scale(1); }
+            to { opacity: 0; transform: scale(0.95); }
+        }
+
+        .container {
+            width: 100%;
+            max-width: 980px;
+            background-color: #ffffff;
+            padding: 28px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            max-height: calc(100vh - 40px);
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+        }
+
+        .header-title-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 18px;
+            flex-shrink: 0;
+        }
+
+        .header-title-wrapper img {
+            max-height: 64px;
+            width: auto;
+        }
+
+        .header-title-wrapper h1 {
+            margin: 0;
+            font-size: 1.8em;
+        }
+
+        .header-title-wrapper p {
+            margin: 4px 0 0;
+            color: #666;
+        }
+
+        .stage-tabs {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 18px;
+            flex-shrink: 0;
+        }
+
+        .stage-tabs button {
+            background: #f0f2f5;
+            color: #333;
+            border: 1px solid #ddd;
+            padding: 14px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.05em;
+            font-weight: bold;
+            transition: background-color 0.2s ease, transform 0.15s ease;
+        }
+
+        .stage-tabs button:hover {
+            background: #e4e6eb;
+            transform: translateY(-1px);
+        }
+
+        .stage-tabs button.active {
+            background: #007bff;
+            color: #fff;
+            border-color: #007bff;
+        }
+
+        .stage-tabs button .count {
+            display: inline-block;
+            margin-left: 6px;
+            background: rgba(0, 0, 0, 0.12);
+            border-radius: 999px;
+            padding: 1px 8px;
+            font-size: 0.85em;
+        }
+
+        .stage-tabs button.active .count {
+            background: rgba(255, 255, 255, 0.22);
+        }
+
+        .list-wrap {
+            overflow-y: auto;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #777;
+            padding: 40px 10px;
+        }
+
+        .purchase-view { display: flex; flex-direction: column; gap: 14px; }
+        .purchase-view-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .purchase-view-header h2 { margin: 0; font-size: 1.15rem; }
+        .purchase-view-meta { color: #667085; font-size: .9rem; margin-top: 4px; }
+        .sale-list { display: flex; flex-direction: column; }
+        .sale-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 8px; border-bottom: 1px solid #eee; cursor: pointer; }
+        .sale-card:hover { background: #f8f9fa; }
+        .sale-card h3 { margin: 0 0 4px; font-size: 1.05em; }
+        .sale-card .meta { color: #555; font-size: .92em; }
+        .sale-card button { flex-shrink: 0; border: 0; border-radius: 8px; padding: 10px 14px; background: #007bff; color: #fff; cursor: pointer; }
+        .sale-card button:hover { background: #0069d9; }
+        .sale-card .image-indicator { color: #198754; margin-left: 8px; }
+        .purchase-items { display: flex; flex-direction: column; gap: 12px; }
+        .purchase-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fafafa; box-sizing: border-box; }
+        .purchase-image-wrap { position: relative; width: 150px; height: 120px; flex: 0 0 150px; background: #fff; border-radius: 8px; }
+        .purchase-item img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
+        .purchase-item img.purchase-drawing { position: absolute; inset: 0; pointer-events: none; }
+        .purchase-item img.image-load-error { color: #b42318; }
+        .purchase-item-details { display: flex; align-items: stretch; flex: 1; min-width: 0; }
+        .purchase-item-description { flex: 1; min-width: 0; min-height: 40px; padding: 8px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; color: #333; line-height: 1.45; font-weight: 700; }
+        .curtain-cut-separator { display: flex; align-items: center; padding: 0 12px; color: #777; font-size: 1.4rem; font-weight: 400; }
+        .curtain-cut-info { display: flex; flex-direction: column; justify-content: center; min-width: 95px; gap: 3px; white-space: nowrap; font-weight: 700; }
+        .curtain-cut-info .extra-cut { font-weight: 500; }
+        .purchase-general-observations { width: 100%; min-height: 40px; padding: 10px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; color: #333; }
+        .purchase-navigation { display: flex; align-items: center; justify-content: center; gap: 18px; }
+        .purchase-navigation button, .advance-btn { border: 0; border-radius: 8px; padding: 11px 16px; cursor: pointer; font-size: 1rem; }
+        .purchase-navigation button { background: #e9ecef; color: #222; min-width: 48px; }
+        .purchase-navigation button:disabled { opacity: .4; cursor: not-allowed; }
+        .advance-btn { background: #28a745; color: #fff; font-weight: 700; }
+        .advance-btn:hover { background: #218838; }
+        .advance-btn:disabled { opacity: .6; cursor: wait; }
+        .detail-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .back-to-sales-btn { border: 0; border-radius: 8px; padding: 11px 16px; background: #6c757d; color: #fff; cursor: pointer; font-size: 1rem; }
+        .back-to-sales-btn:hover { background: #5a6268; }
+
+        #backToMenuButton {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background-color: #6c757d;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9em;
+            text-decoration: none;
+            z-index: 10;
+        }
+
+        #backToMenuButton:hover { background-color: #5a6268; }
+
+        #notifications-container {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            background: #333;
+            color: #fff;
+            padding: 10px 14px;
+            border-radius: 6px;
+            min-width: 220px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+        .toast.success { background: #28a745; }
+        .toast.error { background: #dc3545; }
+
+        @media (max-width: 760px) {
+            body {
+                overflow: auto;
+                align-items: stretch;
+                padding: 12px 12px 72px;
+            }
+            .container {
+                max-height: none;
+                padding: 16px 12px 20px;
+            }
+            .header-title-wrapper {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .stage-tabs {
+                grid-template-columns: 1fr 1fr;
+            }
+            .sale-card { align-items: flex-start; flex-direction: column; }
+            .purchase-view-header { align-items: flex-start; }
+            .purchase-item { align-items: stretch; flex-direction: column; }
+            .purchase-image-wrap { width: 100%; max-width: 260px; }
+            .purchase-item-description { width: 100%; }
+            .purchase-item-details { width: 100%; }
+            .curtain-cut-separator { padding: 0 8px; }
+            .curtain-cut-info { min-width: 84px; white-space: normal; }
+            #backToMenuButton {
+                position: fixed;
+                bottom: 12px;
+                left: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="notifications-container"></div>
+    <div class="container">
+        <div class="header-title-wrapper">
+            <img src="IMG/imglogo.png" alt="Logo da Empresa">
+            <div>
+                <h1>Produção</h1>
+                <p id="branch-label">Carregando filial...</p>
+            </div>
+        </div>
+
+        <div class="stage-tabs" id="stage-tabs">
+            <button type="button" class="active" data-stage="corte">Corte <span class="count" data-count="corte">0</span></button>
+            <button type="button" data-stage="costura">Costura <span class="count" data-count="costura">0</span></button>
+            <button type="button" data-stage="vies">Viés <span class="count" data-count="vies">0</span></button>
+            <button type="button" data-stage="concluido">Concluído <span class="count" data-count="concluido">0</span></button>
+        </div>
+
+        <div class="list-wrap" id="production-list">
+            <p class="empty-state"><i class="fas fa-spinner fa-spin"></i> Carregando vendas...</p>
+        </div>
+    </div>
+
+    <a href="#" id="backToMenuButton">Menu</a>
+
+    <script src="firebase-config.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
+    <script>
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        const STAGES = [
+            { id: 'corte', label: 'Corte' },
+            { id: 'costura', label: 'Costura' },
+            { id: 'vies', label: 'Viés' },
+            { id: 'concluido', label: 'Concluído' }
+        ];
+        const NEXT_STAGE = {
+            corte: 'costura',
+            costura: 'vies',
+            vies: 'concluido',
+            concluido: 'entregue'
+        };
+        const STATUS_BY_STAGE = {
+            corte: 'producao',
+            costura: 'producao',
+            vies: 'producao',
+            concluido: 'concluido',
+            entregue: 'entregue'
+        };
+
+        let userBranch = localStorage.getItem('userBranch');
+        let currentStage = 'corte';
+        let detailSaleId = null;
+        let salesByStage = { corte: [], costura: [], vies: [], concluido: [] };
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('notifications-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3200);
+        }
+
+        function escapeHtml(value) {
+            return String(value || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function formatMoney(value) {
+            return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function formatDate(sale) {
+            if (sale.saveTimestamp && sale.saveTimestamp.toDate) {
+                return sale.saveTimestamp.toDate().toLocaleDateString('pt-BR');
+            }
+            return sale.data || '';
+        }
+
+        function formatClosedDateTime(sale) {
+            const raw = sale.closedAt || sale.saveTimestamp;
+            const date = raw && typeof raw.toDate === 'function' ? raw.toDate() : (raw ? new Date(raw) : null);
+            if (!date || !Number.isFinite(date.getTime())) return formatDate(sale);
+            return `${date.toLocaleDateString('pt-BR')} ${date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+        }
+
+        function getDeliverySortValue(sale) {
+            if (sale.deliveryStatus === 'delivered' || sale.deliveryStatus === 'undetermined') return Number.POSITIVE_INFINITY;
+            let date = null;
+            if (sale.deliveryAt && typeof sale.deliveryAt.toDate === 'function') date = sale.deliveryAt.toDate();
+            else if (sale.deliveryAt) date = new Date(sale.deliveryAt);
+            if (!date || !Number.isFinite(date.getTime())) {
+                const dateValue = sale.deliveryDate || sale.dataPrevista;
+                if (!dateValue) return Number.POSITIVE_INFINITY;
+                date = typeof dateValue.toDate === 'function' ? dateValue.toDate() : new Date(`${dateValue}T23:59:00`);
+                if (!Number.isFinite(date.getTime())) return Number.POSITIVE_INFINITY;
+                if (sale.deliveryTime) {
+                    const [hours, minutes] = String(sale.deliveryTime).split(':').map(Number);
+                    date.setHours(hours || 0, minutes || 0, 0, 0);
+                }
+            }
+            return date.getTime();
+        }
+
+        function formatDeliveryLabel(sale) {
+            if (sale.deliveryStatus === 'delivered') return 'Já entregue';
+            if (sale.deliveryStatus === 'undetermined') return 'Entrega indeterminada';
+            const dateValue = sale.deliveryDate || sale.dataPrevista;
+            if (!dateValue) return 'Entrega sem data';
+            const date = typeof dateValue.toDate === 'function' ? dateValue.toDate() : new Date(`${dateValue}T00:00:00`);
+            if (!Number.isFinite(date.getTime())) return 'Entrega sem data';
+            return `Entrega ${date.toLocaleDateString('pt-BR')}${sale.deliveryTime ? ` às ${sale.deliveryTime}` : ''}`;
+        }
+
+        function displayName(cliente) {
+            const nome = String(cliente || '').split('(')[0].trim();
+            const parts = nome.split(' ').filter(Boolean);
+            if (parts.length <= 1) return nome || 'Cliente';
+            return `${parts[0]} ${parts[parts.length - 1]}`;
+        }
+
+        function updateCounts() {
+            STAGES.forEach(stage => {
+                const el = document.querySelector(`[data-count="${stage.id}"]`);
+                if (el) el.textContent = salesByStage[stage.id].length;
+            });
+        }
+
+        function safeDescription(value) {
+            const holder = document.createElement('div');
+            holder.innerHTML = String(value || '')
+                .replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<\/(div|p)>/gi, '\n');
+            return String(holder.innerText || holder.textContent || '').replace(/\u00a0/g, ' ').trim();
+        }
+
+        function getImageSource(image) {
+            const source = String(image?.src || '').trim();
+            if (source) {
+                if (/^(data:image\/|https?:\/\/|blob:)/i.test(source)) return source;
+                try {
+                    return new URL(source.replace(/\\/g, '/'), window.location.href).href;
+                } catch (error) {
+                    console.warn('Caminho de imagem inválido na nota:', source, error);
+                }
+            }
+            const imageType = String(image?.imageType || '').trim();
+            return imageType ? new URL(`IMG/${encodeURIComponent(imageType)}.png`, window.location.href).href : '';
+        }
+
+        function normalizeText(value) {
+            return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        }
+
+        function selectionLabel(value) {
+            if (Array.isArray(value)) return value.map(selectionLabel).filter(Boolean).join(' ');
+            if (value && typeof value === 'object') return value.variantName || value.label || '';
+            return String(value || '');
+        }
+
+        function parseMeasure(value) {
+            if (typeof value === 'number' && Number.isFinite(value)) return value;
+            const text = String(value || '').trim().replace(/\s/g, '');
+            if (!text) return null;
+            const normalized = text.includes(',')
+                ? text.replace(/\./g, '').replace(',', '.')
+                : text;
+            const parsed = Number(normalized);
+            return Number.isFinite(parsed) ? parsed : null;
+        }
+
+        function getCurtainWidth(sale, image, descriptionText) {
+            const pairedItem = (sale.items || []).find(item => image.pairId && item.pairId === image.pairId);
+            const scope = pairedItem?.scope || {};
+            const widthEntry = Object.entries(scope).find(([key]) => {
+                const normalizedKey = normalizeText(key).replace(/[^a-z0-9]/g, '');
+                return ['largura', 'larg', 'comprimento', 'profundidade'].some(alias => normalizedKey.includes(alias));
+            });
+            const widthFromScope = widthEntry ? parseMeasure(widthEntry[1]) : null;
+            if (widthFromScope !== null && widthFromScope > 0) return { width: widthFromScope, pairedItem };
+
+            const measureLines = String(descriptionText || '').split(/\n|<br\s*\/?>/i);
+            for (const line of measureLines) {
+                const match = line.match(/(\d+(?:[.,]\d+)?)\s*x\s*\d+(?:[.,]\d+)?/i);
+                const width = match ? parseMeasure(match[1]) : null;
+                if (width !== null && width > 0) return { width, pairedItem };
+            }
+            return { width: null, pairedItem };
+        }
+
+        function calculateCurtainCut(sale, image, descriptionText) {
+            const imageType = normalizeText(image.imageType);
+            const pairedItem = (sale.items || []).find(item => image.pairId && item.pairId === image.pairId);
+            const itemDescription = normalizeText(descriptionText);
+            const sectionLona = selectionLabel(pairedItem?.sections?.marcaLona);
+            const isCurtain = imageType === 'cortina'
+                || /\btoldo\s+cortina\b|\bcortina\b/.test(itemDescription);
+            if (!isCurtain) return null;
+
+            const { width } = getCurtainWidth(sale, image, descriptionText);
+            if (width === null) return { error: 'Largura não identificada' };
+
+            const lonaText = normalizeText(`${sectionLona} ${descriptionText}`);
+            const rollWidth = lonaText.includes('sansuy') ? 1.45 : 1.40;
+            const ratio = width / rollWidth;
+            const nearestWhole = Math.round(ratio);
+            const isExact = Math.abs(ratio - nearestWhole) < 0.000001;
+            const fullPanels = isExact ? nearestWhole : Math.floor(ratio);
+            const extra = isExact ? 0 : width - (fullPanels * rollWidth) + 0.02;
+            return { fullPanels, extra, isExact, rollWidth };
+        }
+
+        function formatCutValue(value) {
+            return value.toFixed(2).replace('.', ',');
+        }
+
+        function renderList() {
+            const list = document.getElementById('production-list');
+            const sales = salesByStage[currentStage] || [];
+            if (sales.length === 0) {
+                const labels = { corte: 'corte', costura: 'costura', vies: 'viés', concluido: 'concluído' };
+                list.innerHTML = `<p class="empty-state">Nenhuma venda em ${labels[currentStage]}.</p>`;
+                return;
+            }
+            if (!detailSaleId) {
+                list.innerHTML = `<div class="sale-list">${sales.map(sale => {
+                    const hasImages = Array.isArray(sale.images) && sale.images.some(image => getImageSource(image));
+                    return `
+                        <article class="sale-card" data-open-sale="${escapeHtml(sale.id)}" tabindex="0" role="button" aria-label="Abrir nota ${escapeHtml(sale.saleNumber || '')}">
+                            <div>
+                                <h3>${escapeHtml(displayName(sale.cliente))}${hasImages ? '<i class="fas fa-image image-indicator" title="Possui imagens para produção"></i>' : ''}</h3>
+                                <div class="meta">${escapeHtml(sale.saleNumber || '')} · Fechada ${escapeHtml(formatClosedDateTime(sale))} · ${formatMoney(sale.grandTotal)} · ${escapeHtml(formatDeliveryLabel(sale))}</div>
+                            </div>
+                            <button type="button" class="open-sale" data-id="${escapeHtml(sale.id)}"><i class="fas fa-eye"></i> Abrir nota</button>
+                        </article>`;
+                }).join('')}</div>`;
+                return;
+            }
+
+            const sale = sales.find(item => item.id === detailSaleId);
+            if (!sale) {
+                detailSaleId = null;
+                renderList();
+                return;
+            }
+            const images = (Array.isArray(sale.images) ? sale.images : [])
+                .map(image => ({ ...image, resolvedSrc: getImageSource(image) }))
+                .filter(image => image.resolvedSrc);
+
+            list.innerHTML = `
+                <section class="purchase-view">
+                    <header class="purchase-view-header">
+                        <div>
+                            <h2>${escapeHtml(displayName(sale.cliente))}</h2>
+                            <div class="purchase-view-meta">Nota ${escapeHtml(sale.saleNumber || '—')} · Fechada ${escapeHtml(formatClosedDateTime(sale))} · ${escapeHtml(formatDeliveryLabel(sale))} · ${escapeHtml(STAGES.find(stage => stage.id === currentStage)?.label || currentStage)}</div>
+                        </div>
+                        <div class="detail-actions">
+                            <button type="button" class="back-to-sales-btn">Voltar</button>
+                            <button type="button" class="advance-btn" data-id="${escapeHtml(sale.id)}">${currentStage === 'concluido' ? 'Confirmar retirada' : 'Avançar etapa'}</button>
+                        </div>
+                    </header>
+                    <div class="purchase-items"></div>
+                    ${sale.extraObs ? '<div class="purchase-general-observations"></div>' : ''}
+                </section>
+            `;
+
+            const imagesContainer = list.querySelector('.purchase-items');
+            if (images.length === 0) {
+                imagesContainer.innerHTML = '<p class="empty-state">Esta nota não possui imagens nos detalhes da compra.</p>';
+            } else {
+                images.forEach(image => {
+                    const card = document.createElement('article');
+                    card.className = 'purchase-item';
+                    const imageWrap = document.createElement('div');
+                    imageWrap.className = 'purchase-image-wrap';
+                    const img = document.createElement('img');
+                    img.alt = `Imagem ${image.imageType || 'dos detalhes da compra'}`;
+                    img.src = image.resolvedSrc;
+                    let triedTypeFallback = false;
+                    img.addEventListener('error', () => {
+                        const fallback = image.imageType
+                            ? new URL(`IMG/${encodeURIComponent(image.imageType)}.png`, window.location.href).href
+                            : '';
+                        if (!triedTypeFallback && fallback && img.src !== fallback) {
+                            triedTypeFallback = true;
+                            img.src = fallback;
+                            return;
+                        }
+                        img.alt = `Imagem indisponível: ${image.imageType || image.resolvedSrc}`;
+                        img.classList.add('image-load-error');
+                    }, { once: true });
+                    imageWrap.appendChild(img);
+                    if (image.drawing && /^data:image\//i.test(image.drawing)) {
+                        const drawing = document.createElement('img');
+                        drawing.className = 'purchase-drawing';
+                        drawing.alt = '';
+                        drawing.src = image.drawing;
+                        imageWrap.appendChild(drawing);
+                    }
+                    card.appendChild(imageWrap);
+                    const details = document.createElement('div');
+                    details.className = 'purchase-item-details';
+                    const description = document.createElement('div');
+                    description.className = 'purchase-item-description';
+                    const descriptionText = safeDescription(image.description);
+                    description.textContent = descriptionText || 'Sem descrição para esta imagem.';
+                    details.appendChild(description);
+
+                    const cutInfo = calculateCurtainCut(sale, image, descriptionText);
+                    if (cutInfo) {
+                        const separator = document.createElement('span');
+                        separator.className = 'curtain-cut-separator';
+                        separator.textContent = '|';
+                        separator.setAttribute('aria-hidden', 'true');
+                        details.appendChild(separator);
+
+                        const cutPanel = document.createElement('div');
+                        cutPanel.className = 'curtain-cut-info';
+                        if (cutInfo.error) {
+                            cutPanel.textContent = cutInfo.error;
+                        } else {
+                            const panels = document.createElement('span');
+                            panels.textContent = `${cutInfo.fullPanels}P`;
+                            cutPanel.appendChild(panels);
+                            if (!cutInfo.isExact) {
+                                const extra = document.createElement('span');
+                                extra.className = 'extra-cut';
+                                extra.textContent = `N: ${formatCutValue(cutInfo.extra)}`;
+                                cutPanel.appendChild(extra);
+                            }
+                        }
+                        details.appendChild(cutPanel);
+                    }
+
+                    card.appendChild(details);
+                    imagesContainer.appendChild(card);
+                });
+            }
+            const generalObservations = list.querySelector('.purchase-general-observations');
+            if (generalObservations) generalObservations.textContent = safeDescription(sale.extraObs);
+        }
+
+        async function loadSales() {
+            const normalizedBranch = String(userBranch || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+            if (normalizedBranch !== "campo grande") {
+                const list = document.getElementById("production-list");
+                salesByStage = { corte: [], costura: [], vies: [], concluido: [] };
+                updateCounts();
+                list.innerHTML = '<p class="empty-state">Produção não liberada para esta filial.</p>';
+                return;
+            }
+            const list = document.getElementById('production-list');
+            if (!userBranch) {
+                list.innerHTML = '<p class="empty-state">Filial do login não encontrada. Entre novamente.</p>';
+                return;
+            }
+
+            try {
+                list.innerHTML = '<p class="empty-state"><i class="fas fa-spinner fa-spin"></i> Carregando produção...</p>';
+                // Mantém a busca leve por status: vendas que já foram finalizadas e
+                // marcadas como entregues não entram na consulta nem são modificadas.
+                const [productionSnapshot, completedSnapshot] = await Promise.all([
+                    db.collection('orcamentos')
+                        .where('filial', '==', userBranch)
+                        .where('tipoDocumento', '==', 'venda')
+                        .where('status', '==', 'producao')
+                        .get(),
+                    db.collection('orcamentos')
+                        .where('filial', '==', userBranch)
+                        .where('tipoDocumento', '==', 'venda')
+                        .where('status', '==', 'concluido')
+                        .get()
+                ]);
+
+                const snapshotDocs = [...productionSnapshot.docs, ...completedSnapshot.docs];
+                salesByStage = { corte: [], costura: [], vies: [], concluido: [] };
+                snapshotDocs.forEach(doc => {
+                    const data = { id: doc.id, ...doc.data() };
+                    const hasImages = Array.isArray(data.images) && data.images.some(image => getImageSource(image));
+                    if (data.enviarProducao === false || (data.enviarProducao !== true && !hasImages)) return;
+                    if (data.status === "entregue" || data.etapaProducao === "entregue") return;
+                    const stage = salesByStage[data.etapaProducao]
+                        ? data.etapaProducao
+                        : (data.status === 'concluido' ? 'concluido' : 'corte');
+                    salesByStage[stage].push(data);
+                });
+
+                const sortByDelivery = (a, b) => {
+                    const deliveryA = getDeliverySortValue(a);
+                    const deliveryB = getDeliverySortValue(b);
+                    if (deliveryA !== deliveryB) {
+                        if (!Number.isFinite(deliveryA)) return 1;
+                        if (!Number.isFinite(deliveryB)) return -1;
+                        return deliveryA - deliveryB;
+                    }
+                    const timeA = a.saveTimestamp ? a.saveTimestamp.seconds : 0;
+                    const timeB = b.saveTimestamp ? b.saveTimestamp.seconds : 0;
+                    return timeB - timeA;
+                };
+                Object.keys(salesByStage).forEach(key => salesByStage[key].sort(sortByDelivery));
+
+                updateCounts();
+                renderList();
+            } catch (error) {
+                console.error('Erro ao carregar produção:', error);
+                list.innerHTML = '<p class="empty-state">Falha ao carregar as vendas desta filial.</p>';
+                showToast('Não foi possível carregar a produção.', 'error');
+            }
+        }
+
+        async function advanceSale(saleId) {
+            const nextStage = NEXT_STAGE[currentStage];
+            if (!nextStage) return;
+
+            if (nextStage === 'entregue') {
+                const confirmed = window.confirm('Confirmar que o cliente levou a lona? A venda sai da produção.');
+                if (!confirmed) return;
+            }
+
+            const button = document.querySelector(`.advance-btn[data-id="${saleId}"]`);
+            const originalLabel = button ? button.textContent : '';
+            if (button) {
+                button.disabled = true;
+                button.textContent = 'Salvando etapa…';
+            }
+
+            let updateTimeout;
+            try {
+                const updateData = {
+                    etapaProducao: nextStage,
+                    etapaProducaoAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    status: STATUS_BY_STAGE[nextStage]
+                };
+                if (nextStage === 'entregue') {
+                    updateData.deliveryStatus = 'delivered';
+                    updateData.deliveredAt = firebase.firestore.FieldValue.serverTimestamp();
+                }
+                const updatePromise = db.collection('orcamentos').doc(saleId).update(updateData);
+                await Promise.race([
+                    updatePromise,
+                    new Promise((_, reject) => {
+                        updateTimeout = setTimeout(() => reject(new Error('A atualização demorou mais de 15 segundos. Verifique a conexão e tente novamente.')), 15000);
+                    })
+                ]);
+                clearTimeout(updateTimeout);
+                showToast(nextStage === 'entregue' ? 'Lona retirada. Venda saiu da produção.' : 'Venda avançou de etapa.');
+                await loadSales();
+            } catch (error) {
+                clearTimeout(updateTimeout);
+                console.error('Erro ao avançar etapa:', error);
+                showToast(error.message || 'Não foi possível atualizar a etapa.', 'error');
+                if (button) {
+                    button.disabled = false;
+                    button.textContent = originalLabel;
+                }
+            }
+        }
+
+        document.getElementById('stage-tabs').addEventListener('click', (event) => {
+            const button = event.target.closest('button[data-stage]');
+            if (!button) return;
+            currentStage = button.dataset.stage;
+            detailSaleId = null;
+            document.querySelectorAll('#stage-tabs button').forEach(btn => {
+                btn.classList.toggle('active', btn === button);
+            });
+            renderList();
+        });
+
+        document.getElementById('production-list').addEventListener('click', (event) => {
+            const backButton = event.target.closest('.back-to-sales-btn');
+            if (backButton) {
+                detailSaleId = null;
+                renderList();
+                return;
+            }
+            const openButton = event.target.closest('.open-sale');
+            const saleCard = event.target.closest('.sale-card');
+            const saleId = openButton?.dataset.id || saleCard?.dataset.openSale;
+            if (saleId) {
+                detailSaleId = saleId;
+                renderList();
+                return;
+            }
+            const button = event.target.closest('.advance-btn');
+            if (!button) return;
+            advanceSale(button.dataset.id);
+        });
+
+        document.getElementById('production-list').addEventListener('keydown', (event) => {
+            const card = event.target.closest('.sale-card');
+            if (!card || (event.key !== 'Enter' && event.key !== ' ')) return;
+            event.preventDefault();
+            detailSaleId = card.dataset.openSale;
+            renderList();
+        });
+
+        document.getElementById('backToMenuButton').addEventListener('click', (event) => {
+            event.preventDefault();
+            document.body.classList.add('fade-zoom-out');
+            setTimeout(() => { window.location.href = 'menu.html'; }, 500);
+        });
+
+        auth.onAuthStateChanged((user) => {
+            if (!user) {
+                window.location.href = 'index.html';
+                return;
+            }
+            userBranch = localStorage.getItem('userBranch');
+            document.getElementById('branch-label').textContent = userBranch
+                ? `Filial: ${userBranch}`
+                : 'Filial não definida no login';
+            loadSales();
+        });
+    </script>
+</body>
+</html>
