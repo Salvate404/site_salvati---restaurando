@@ -211,6 +211,56 @@
         .toast.success { background: #28a745; }
         .toast.error { background: #dc3545; }
 
+        .coupon-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 3000;
+            background: rgba(0, 0, 0, 0.55);
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+        .coupon-modal.open { display: flex; }
+        .coupon-modal-dialog {
+            width: min(420px, 96vw);
+            max-height: 92vh;
+            overflow-y: auto;
+            background: #fff;
+            border-radius: 10px;
+            padding: 14px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+        }
+        .coupon-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+        .coupon-modal-actions button { border: 0; border-radius: 6px; padding: 10px 14px; cursor: pointer; }
+        #coupon-print-btn { background: #28a745; color: #fff; }
+        #coupon-close-btn { background: #6c757d; color: #fff; }
+        .coupon-sheet {
+            width: 58mm;
+            min-height: 80mm;
+            margin: 0 auto;
+            padding: 3mm 2mm;
+            color: #111;
+            background: #fff;
+            font-family: "Courier New", monospace;
+        }
+        .coupon-sheet h2 { margin: 0 0 2mm; font-size: 16px; text-align: center; }
+        .coupon-line { border-top: 1px dashed #111; margin: 2mm 0; }
+        .coupon-number { font-size: 20px; font-weight: bold; text-align: center; margin: 2mm 0; }
+        .coupon-client { font-size: 14px; font-weight: bold; overflow-wrap: anywhere; }
+        .coupon-item { margin: 3mm 0; overflow-wrap: anywhere; }
+        .coupon-item-name { font-size: 13px; font-weight: bold; }
+        .coupon-item-detail { font-size: 12px; line-height: 1.35; margin-top: 1mm; }
+        .coupon-empty { text-align: center; padding: 8mm 2mm; font-size: 12px; }
+        @page { size: 58mm auto; margin: 0; }
+        @media print {
+            body > *:not(.coupon-modal) { display: none !important; }
+            .coupon-modal { display: flex !important; position: static; background: #fff; padding: 0; }
+            .coupon-modal-dialog { width: 58mm; max-height: none; overflow: visible; box-shadow: none; border-radius: 0; padding: 0; }
+            .coupon-modal-actions { display: none !important; }
+            .coupon-sheet { box-shadow: none; margin: 0; }
+        }
+
         @media (max-width: 760px) {
             body {
                 overflow: auto;
@@ -268,6 +318,19 @@
     </div>
 
     <a href="#" id="backToMenuButton">Menu</a>
+
+    <div class="coupon-modal" id="coupon-modal" role="dialog" aria-modal="true" aria-labelledby="coupon-modal-title">
+        <div class="coupon-modal-dialog">
+            <div class="coupon-sheet" id="coupon-sheet">
+                <h2 id="coupon-modal-title">Cupom de Produção</h2>
+                <div class="coupon-empty">Carregando nota...</div>
+            </div>
+            <div class="coupon-modal-actions">
+                <button type="button" id="coupon-close-btn">Fechar</button>
+                <button type="button" id="coupon-print-btn"><i class="fas fa-print"></i> Imprimir</button>
+            </div>
+        </div>
+    </div>
 
     <script src="firebase-config.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
@@ -663,68 +726,116 @@
             }
         }
 
-        async function advanceSale(saleId) {
-            const nextStage = NEXT_STAGE[currentStage];
-            if (!nextStage) return;
+        function formatCouponNumber(value) {
+            const number = typeof value === 'number' ? value : parseFloat(String(value || '').replace(',', '.'));
+            return Number.isFinite(number) ? number.toFixed(2).replace('.', ',') : '';
+        }
 
-            const shouldOpenCoupon = currentStage === 'vies' && nextStage === 'concluido';
-            const couponWindow = shouldOpenCoupon
-                ? window.open('about:blank', '_blank')
-                : null;
+        function couponSectionLabel(value) {
+            if (!value) return '';
+            if (typeof value === 'string') return value;
+            return value.variantName || value.label || '';
+        }
 
-            if (nextStage === 'entregue') {
-                const confirmed = window.confirm('Confirmar que o cliente levou a lona? A venda sai da produção.');
-                if (!confirmed) {
-                    if (couponWindow) couponWindow.close();
+        function couponScopeLabel(key) {
+            const keyText = normalizeText(key).replace(/[^a-z0-9]/g, '');
+            const labels = {
+                largura: 'Largura', comprimento: 'Comprimento', profundidade: 'Profundidade',
+                caida: 'Caída', queda: 'Queda', avanco: 'Avanço', altura: 'Altura',
+                bando: 'Bandô', perna: 'Perna', pernas: 'Pernas', lateral: 'Lateral'
+            };
+            return labels[keyText] || key;
+        }
+
+        function couponScopeNeedsMeters(key) {
+            const keyText = normalizeText(key).replace(/[^a-z0-9]/g, '');
+            return ['largura', 'larg', 'comprimento', 'profundidade', 'caida', 'queda', 'avanco', 'altura', 'bando', 'perna', 'pernas', 'lateral'].some(alias => keyText.includes(alias));
+        }
+
+        async function openCouponModal(saleId) {
+            const modal = document.getElementById('coupon-modal');
+            const sheet = document.getElementById('coupon-sheet');
+            sheet.innerHTML = '<h2>Cupom de Produção</h2><div class="coupon-empty">Carregando nota...</div>';
+            modal.classList.add('open');
+
+            try {
+                const [saleSnap, productsSnap] = await Promise.all([
+                    db.collection('orcamentos').doc(saleId).get(),
+                    db.collection('produtos').get()
+                ]);
+                if (!saleSnap.exists) {
+                    sheet.innerHTML = '<h2>Cupom de Produção</h2><div class="coupon-empty">Nota não encontrada.</div>';
                     return;
                 }
-            }
 
-            const button = document.querySelector(`.advance-btn[data-id="${saleId}"]`);
-            const originalLabel = button ? button.textContent : '';
-            if (button) {
-                button.disabled = true;
-                button.textContent = 'Salvando etapa…';
-            }
+                const sale = saleSnap.data();
+                const productMap = new Map();
+                productsSnap.forEach(doc => productMap.set(doc.id, doc.data()));
 
-            let updateTimeout;
-            try {
-                const updateData = {
-                    etapaProducao: nextStage,
-                    etapaProducaoAt: firebase.firestore.FieldValue.serverTimestamp(),
-                    status: STATUS_BY_STAGE[nextStage]
-                };
-                if (nextStage === 'entregue') {
-                    updateData.deliveryStatus = 'delivered';
-                    updateData.deliveredAt = firebase.firestore.FieldValue.serverTimestamp();
-                }
-                const updatePromise = db.collection('orcamentos').doc(saleId).update(updateData);
-                await Promise.race([
-                    updatePromise,
-                    new Promise((_, reject) => {
-                        updateTimeout = setTimeout(() => reject(new Error('A atualização demorou mais de 15 segundos. Verifique a conexão e tente novamente.')), 15000);
-                    })
-                ]);
-                clearTimeout(updateTimeout);
-                if (shouldOpenCoupon) {
-                    const couponUrl = `cupom-producao.html?saleId=${encodeURIComponent(saleId)}&autoPrint=1`;
-                    if (couponWindow && !couponWindow.closed) {
-                        couponWindow.location.href = couponUrl;
-                    } else {
-                        showToast('O navegador bloqueou a abertura do cupom. Use o botão da etapa concluída para imprimir.', 'error');
-                    }
-                }
-                showToast(nextStage === 'entregue' ? 'Lona retirada. Venda saiu da produção.' : 'Venda avançou de etapa.');
-                await loadSales();
+                const itemsHtml = (sale.items || [])
+                    .filter(item => item && !item.removed)
+                    .map(item => {
+                        const product = productMap.get(item.productId);
+                        const productName = product?.nome || product?.name || 'Produto não identificado';
+                        const details = [];
+
+                        if (item.scope && typeof item.scope === 'object') {
+                            Object.entries(item.scope).forEach(([key, value]) => {
+                                if (key === 'preco_lona') return;
+                                const formatted = formatCouponNumber(value);
+                                if (formatted) details.push(`${couponScopeLabel(key)}: ${formatted}${couponScopeNeedsMeters(key) ? ' m' : ''}`);
+                            });
+                        }
+
+                        if (item.sections && typeof item.sections === 'object') {
+                            const sectionNames = {
+                                marcaLona: 'Marca da lona', corLona: 'Cor da lona', fundoLona: 'Fundo da lona',
+                                corVies: 'Cor do viés', costura: 'Costura', observacoes: 'Observações'
+                            };
+                            Object.entries(item.sections).forEach(([key, value]) => {
+                                const label = Array.isArray(value)
+                                    ? value.map(couponSectionLabel).filter(Boolean).join(', ')
+                                    : couponSectionLabel(value);
+                                if (label) details.push(`${sectionNames[key] || key}: ${label}`);
+                            });
+                        }
+
+                        if (item.lonaId) {
+                            const lona = productMap.get(item.lonaId);
+                            if (lona) details.push(`Lona: ${lona.nome || lona.name || 'Selecionada'}`);
+                        }
+                        if (item.obs) details.push(`Obs.: ${String(item.obs).trim()}`);
+
+                        const quantity = formatCouponNumber(item.quantidade);
+                        return `
+                            <div class="coupon-item">
+                                <div class="coupon-item-name">${escapeHtml(productName)}${quantity ? ` — ${escapeHtml(quantity)} un.` : ''}</div>
+                                ${details.length ? `<div class="coupon-item-detail">${details.map(detail => escapeHtml(detail)).join('<br>')}</div>` : ''}
+                            </div>
+                        `;
+                    }).join('');
+
+                sheet.innerHTML = `
+                    <h2>SALVATI<br>PRODUÇÃO</h2>
+                    <div class="coupon-line"></div>
+                    <strong>NOTA / VENDA</strong>
+                    <div class="coupon-number">${escapeHtml(sale.saleNumber || '—')}</div>
+                    <div class="coupon-line"></div>
+                    <strong>CLIENTE</strong>
+                    <div class="coupon-client">${escapeHtml(sale.cliente || 'Não informado')}</div>
+                    <div class="coupon-line"></div>
+                    ${itemsHtml || '<div class="coupon-empty">Nenhum produto nesta nota.</div>'}
+                    <div class="coupon-line"></div>
+                    <div><strong>Filial:</strong> ${escapeHtml(sale.filial || '')}</div>
+                `;
             } catch (error) {
-                clearTimeout(updateTimeout);
-                console.error('Erro ao avançar etapa:', error);
-                showToast(error.message || 'Não foi possível atualizar a etapa.', 'error');
-                if (button) {
-                    button.disabled = false;
-                    button.textContent = originalLabel;
-                }
+                console.error('Erro ao montar cupom:', error);
+                sheet.innerHTML = '<h2>Cupom de Produção</h2><div class="coupon-empty">Não foi possível carregar a nota.</div>';
             }
+        }
+
+        function closeCouponModal() {
+            document.getElementById('coupon-modal').classList.remove('open');
         }
 
         document.getElementById('stage-tabs').addEventListener('click', (event) => {
@@ -787,10 +898,71 @@
         document.getElementById('production-list').addEventListener('click', (event) => {
             const printButton = event.target.closest('.print-coupon-btn');
             if (printButton) {
-                const saleId = printButton.dataset.id;
-                window.open(`cupom-producao.html?saleId=${encodeURIComponent(saleId)}&autoPrint=0`, '_blank');
+                openCouponModal(printButton.dataset.id);
                 return;
             }
+        });
+
+        async function advanceSale(saleId) {
+            const nextStage = NEXT_STAGE[currentStage];
+            if (!nextStage) return;
+
+            if (nextStage === 'entregue') {
+                const confirmed = window.confirm('Confirmar que o cliente levou a lona? A venda sai da produção.');
+                if (!confirmed) return;
+            }
+
+            const button = document.querySelector(`.advance-btn[data-id="${saleId}"]`);
+            const originalLabel = button ? button.textContent : '';
+            if (button) {
+                button.disabled = true;
+                button.textContent = 'Salvando etapa…';
+            }
+
+            let updateTimeout;
+            try {
+                const updateData = {
+                    etapaProducao: nextStage,
+                    etapaProducaoAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    status: STATUS_BY_STAGE[nextStage]
+                };
+                if (nextStage === 'entregue') {
+                    updateData.deliveryStatus = 'delivered';
+                    updateData.deliveredAt = firebase.firestore.FieldValue.serverTimestamp();
+                }
+
+                await Promise.race([
+                    db.collection('orcamentos').doc(saleId).update(updateData),
+                    new Promise((_, reject) => {
+                        updateTimeout = setTimeout(() => reject(new Error('A atualização demorou mais de 15 segundos.')), 15000);
+                    })
+                ]);
+                clearTimeout(updateTimeout);
+
+                if (currentStage === 'vies' && nextStage === 'concluido') {
+                    await openCouponModal(saleId);
+                }
+
+                showToast(nextStage === 'entregue' ? 'Lona retirada. Venda saiu da produção.' : 'Venda avançou de etapa.');
+                await loadSales();
+            } catch (error) {
+                clearTimeout(updateTimeout);
+                console.error('Erro ao avançar etapa:', error);
+                showToast(error.message || 'Não foi possível atualizar a etapa.', 'error');
+                if (button) {
+                    button.disabled = false;
+                    button.textContent = originalLabel;
+                }
+            }
+        }
+
+        document.getElementById('coupon-close-btn').addEventListener('click', closeCouponModal);
+        document.getElementById('coupon-print-btn').addEventListener('click', () => window.print());
+        document.getElementById('coupon-modal').addEventListener('click', (event) => {
+            if (event.target.id === 'coupon-modal') closeCouponModal();
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') closeCouponModal();
         });
     </script>
 </body>
